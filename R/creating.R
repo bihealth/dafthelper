@@ -51,6 +51,26 @@
   desc
 }
 
+.normalize_files <- function(files) {
+ ret <- lapply(files, function(x) {
+      if(is.list(x)) { 
+        if(is.null(x$file)) {
+          cli_abort("File declaration is missing 'file' field in header: {.val {x}}")
+        }
+        x$file <- as.character(x$file)
+        if(is.null(x$description)) {
+          x$description <- "no description"
+        }
+        x$description <- .normalize_desc(x$description)
+      } else {
+        x <- list(file = as.character(x), description = "no description")
+      }
+      x
+    })
+
+  ret
+}
+
 # normalize the header to ensure that it has the correct structure.
 .normalize_header <- function(header) {
 
@@ -75,42 +95,14 @@
     })
   }
 
-  # ok, maybe we should have afunction for that...
   if(!is.null(header$inputs)) {
-    header$inputs <- lapply(header$inputs, function(x) {
-      if(is.list(x)) { 
-        if(is.null(x$file)) {
-          cli_abort("Input file is missing 'file' field in header: {.val {x}}")
-        }
-        x$file <- as.character(x$file)
-        if(is.null(x$description)) {
-          x$description <- "no description"
-        }
-        x$description <- .normalize_desc(x$description)
-      } else {
-        x <- list(file = as.character(x), description = "no description")
-      }
-      x
-    })
+    header$inputs <- .normalize_files(header$inputs)
   }
 
   if(!is.null(header$outputs)) {
-    header$outputs <- lapply(header$outputs, function(x) {
-      if(is.list(x)) { 
-        if(is.null(x$file)) {
-          cli_abort("Output file is missing 'file' field in header: {.val {x}}")
-        }
-        x$file <- as.character(x$file)
-        if(is.null(x$description)) {
-          x$description <- "no description"
-        }
-        x$description <- .normalize_desc(x$description)
-      } else {
-        x <- list(file = as.character(x), description = "no description")
-      }
-      x
-    })
+    header$outputs <- .normalize_files(header$outputs)
   }
+
   header
 }
 
@@ -199,13 +191,15 @@ daft_new_script <- function(file,
 
   header_yaml <- yaml::as.yaml(header)
   # put a "#: " at the beginning of each line
-  header_yaml <- paste0("#: ", unlist(strsplit(header_yaml, "\n")), collapse = "\n")
-  header_text <- paste("#: # --", 
-    paste0("#: # ", comment, collapse = "\n"),
+  header_text <- paste("# --", 
+    paste0("# ", unlist(strsplit(comment, "\n")), collapse = "\n"),
     header_yaml, 
-    "#: # For use with the dafthelper package.",
-    "#: # See ?dafthelper::daft_make_script for details.",
-    "#: # --\n\n\n", sep = "\n")
+    "# For use with the dafthelper package.",
+    "# See ?dafthelper::daft_make_script for details.",
+    "# --\n", sep = "\n")
+
+  header_text <- paste0("#: ", unlist(strsplit(header_text, "\n")), collapse = "\n")
+  header_text <- paste0(header_text, "\n\n")
 
   writeLines(header_text, con = script_file)
   cli_alert_success("Created new script file: {.file {script_file}}")

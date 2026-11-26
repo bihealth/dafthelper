@@ -176,14 +176,41 @@ daft_input_files <- function(dir=".", pattern="\\.R$", recursive=TRUE) {
 #' @importFrom dplyr bind_rows mutate
 #' @export
 daft_files <- function(dir=".", pattern="\\.R$", recursive=TRUE) {
-  inputs <- daft_input_files(dir, pattern, recursive) |>
-    mutate(type = "input")
-  outputs <- daft_output_files(dir, pattern, recursive) |>
-    mutate(type = "output")
-  bind_rows(
+  headers <- .get_all_yaml_headers(dir, pattern, recursive)
+  if(length(headers) == 0L) {
+    return(tibble(file=character(0), description=character(0), script=character(0)))
+  }
+
+  inputs <- imap_dfr(headers, \(header, script) {
+    if(!is.null(header$inputs)) {
+      tibble(
+        file = sapply(header$inputs, \(x) x$file),
+        description = sapply(header$inputs, \(x) x$description),
+        script = script
+      )
+    } else {
+      tibble(file=character(0), description=character(0), script=character(0))
+    }
+  })
+
+  outputs <- imap_dfr(headers, \(header, script) {
+    if(!is.null(header$outputs)) {
+      tibble(
+        file = sapply(header$outputs, \(x) x$file),
+        description = sapply(header$outputs, \(x) x$description),
+        script = script
+      )
+    } else {
+      tibble(file=character(0), description=character(0), script=character(0))
+    }
+  })
+
+  ret <- bind_rows(
     inputs |> mutate(type = "input"),
     outputs |> mutate(type = "output")
   )
+  ret <- .add_file_info(ret)
+  ret
 }
 
 # given an input or output file, find where this file is used or produced

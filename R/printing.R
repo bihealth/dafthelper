@@ -16,10 +16,73 @@ daft_theme <- list(
   )
 )
 
+.file_header <- function(file, prefix="File", mark="") {
+  cli_rule(left = "{.strong {prefix}: {.file {file}} {mark}}")
+}
+
+.alert_undeclared <- function(file=NULL) {
+  if(is.null(file)) {
+    cli_alert_warning(
+      "File is not declared as input or output in any script.\n")
+  } else {
+    cli_alert_warning(
+      "File {.file {file}} is not declared as input or output in any script.")
+  }
+}
+
+
+.alert_multoutput <- function(output_rows) {
+  cli_warning("This file is declared as output in multiple scripts\n")
+  for(i in output_rows$script) {
+    cli_text("- {.file {i}}")
+  }
+}
+
+.alert_invalidated <- function(invalidated) {
+  if("missing" %in% names(invalidated)) {
+    cli_text(cli::col_red("{.emph This file is missing.}"))
+  }
+
+  if("deps" %in% names(invalidated)) {
+    cli_text(cli::col_yellow(paste(
+      "{.emph This file is invalidated because",
+      "one or more of its prerequisites are invalidated.}")))
+  }
+
+  if("script" %in% names(invalidated)) {
+    cli_text(cli::col_yellow(paste(
+      "{.emph This file is invalidated because",
+      "the script that produces it is newer.}")))
+  }
+}
+
+.print_scripts <- function(df) {
+  for(i in seq_len(nrow(df))) {
+    script <- df$script[i]
+    description <- df$description[i]
+    cli_text("- {.file {script}}:")
+    d <- cli_div(theme = list(div = list("margin-left" = 2)))
+    cli_text("{.description {description}}")
+    cli_end(d)
+  }
+}
+
+.print_files <- function(flist, invalidated = NULL) {
+  .d <- cli_div(theme = list(div = list("margin-left" = 2)))
+  for(input in flist) {
+    if(!is.null(invalidated)) {
+      mark <- .validation_mark(input$file, invalidated[[input$file]])
+    } else {
+      mark <- .file_exists_mark(input$file)
+    }
+    cli_text("  - {mark} {.file {input$file}}: {input$description}")
+  }
+  cli_end(.d)
+}
 
 #' @importFrom dplyr .data
 #' @importFrom cli cli_text cli_alert_warning cli_div cli_rule cli_end symbol
-.show_one_file <- function(file, file_df = NULL) {
+.show_one_file <- function(file, file_df = NULL, invalidated = NULL) {
   cli_div(theme = daft_theme)
   query_file <- file
 
@@ -27,27 +90,25 @@ daft_theme <- list(
     file_df <- daft_files()
   }
 
-  if(file.exists(file)) {
-    mark <- cli::col_green(cli::symbol$tick)
-  } else {
-    mark <- cli::col_red(cli::symbol$cross)
+  if(is.null(invalidated)) {
+    invalidated <- check_invalidated(file_df)
   }
 
   if(file %in% file_df$script) {
-    .print_script_file(file)
+    .print_script_file(file, invalidated)
     return(invisible(NULL))
   }
+
+  invalidated <- invalidated[[file]]
+
+  exists <- file.exists(file)
+  mark <- .validation_mark(file, invalidated)
 
   df <- file_df |>
       filter(file == query_file)
 
-  cli_rule(left = "{.strong File: {.file {file}} {mark}}")
+  .file_header(file, mark = mark)
   d0 <- cli_div(theme = list(div = list("margin-left" = 2)))
-
-  if(nrow(df) == 0) {
-    cli_alert_warning("This file is not used as input or produced as output in any script.\n")
-    return(invisible(NULL))
-  }
 
   input_rows  <- filter(df, .data[["type"]] == "input")
   output_rows <- filter(df, .data[["type"]] == "output")
@@ -56,21 +117,21 @@ daft_theme <- list(
 
   # show which files produce the file as output
   if(nrow(output_rows) > 1) {
-    cli_warning("This file is produced as output in multiple scripts\n")
+    .alert_multoutput(output_rows)
   } 
 
+  if(length(invalidated) > 0L) {
+    .alert_invalidated(invalidated)
+  }
+
+  if(nrow(output_rows) + nrow(input_rows) == 0) {
+    .alert_undeclared()
+    return(invisible(NULL))
+  }
+
   if(nrow(output_rows) > 0) {
-    cli_text("{.daft-output {symbol$arrow_left} Produced as output in:}")
-
-    for(i in seq_len(nrow(output_rows))) {
-      script <- output_rows$script[i]
-      description <- output_rows$description[i]
-
-      cli_text("- {.file {script}}:")
-      d <- cli_div(theme = list(div = list("margin-left" = 2)))
-      cli_text("{.description {description}}")
-      cli_end(d)
-    }
+    cli_text("{.daft-output {symbol$arrow_left} Declared as output in:}")
+    .print_scripts(output_rows)
   } else {
     cli_text("{.daft-muted Not produced as output in any script.}")
   }
@@ -78,22 +139,35 @@ daft_theme <- list(
   # show in which scripts file is used as input
   if(nrow(input_rows) > 0) {
     cli_text("{.daft-input {symbol$arrow_right} Used as input in:}")
-    for(i in seq_len(nrow(input_rows))) {
-      script <- input_rows$script[i]
-      description <- input_rows$description[i]
-      cli_text("- {.file {script}}:")
-      d <- cli_div(theme = list(div = list("margin-left" = 2)))
-      cli_text("{.description {description}}")
-      cli_end(d)
-    }
+    .print_scripts(input_rows)
   } else {
-    cli_text("{.emph Not used as input in any script.}")
+    cli_text("{.emph Not declared as input in any script.}")
   }
 
 }
 
-.print_script_file <- function(script_file) {
-  cli_rule(left = "{.strong Script: {.file {script_file}}}")
+.file_exists_mark <- function(file) {
+  if(file.exists(file)) {
+    cli::col_green(cli::symbol$tick)
+  } else {
+    cli::col_red(cli::symbol$cross)
+  }
+}
+
+.validation_mark <- function(file, invalidated) {
+  exists <- file.exists(file)
+  if(length(invalidated) == 0L && exists) {
+    mark <- cli::col_green(cli::symbol$tick)
+  } else if("missing" %in% names(invalidated) || !exists) {
+    mark <- cli::col_red(cli::symbol$cross)
+  } else {
+    mark <- cli::col_yellow(cli::symbol$warning)
+  }
+}
+
+
+.print_script_file <- function(script_file, invalidated) {
+  .file_header(script_file, prefix = "Script")
   header <- daft_get_header(script_file)
 
   if(is.null(header)) {
@@ -122,29 +196,103 @@ daft_theme <- list(
   }
   if(!is.null(header$inputs)) {
     cli_text("{.field Inputs:}")
-    cli_div(theme = list(div = list("margin-left" = 2)))
-    for(input in header$inputs) {
-      if(file.exists(input$file)) {
-        mark <- cli::col_green(cli::symbol$tick)
-      } else {
-        mark <- cli::col_red(cli::symbol$cross)
-      }
-      cli_text("  - {mark} {.file {input$file}}: {input$description}")
-    }
-    cli_end()
+    .print_files(header$inputs, invalidated)
   }
   if(!is.null(header$outputs)) {
     cli_text("{.field Outputs:}")
-    cli_div(theme = list(div = list("margin-left" = 2)))
-    for(output in header$outputs) {
-      if(file.exists(output$file)) {
-        mark <- cli::col_green(cli::symbol$tick)
-      } else {
-        mark <- cli::col_red(cli::symbol$cross)
-      }
-
-      cli_text("  - {mark} {.file {output$file}}: {output$description}")
-    }
-    cli_end()
+    .print_files(header$outputs, invalidated)
   }
+}
+
+.clock_mark <- function(mtime1, mtime2) {
+  if(is.na(mtime1) || is.na(mtime2)) {
+    return("")
+  }
+
+  if(mtime1 > mtime2) {
+    return(cli::col_red("\U23F1"))
+  } else {
+    return(cli::col_green("\U23F1"))
+  }
+}
+
+.rel_time <- function(mtime1, mtime2=NULL, format="(%s ago)") {
+  if(is.null(mtime2)) {
+    mtime2 <- Sys.time()
+  }
+
+  if(is.na(mtime1) || is.na(mtime2)) {
+    return("")
+  }
+
+  diff <- difftime(mtime2, mtime1, units = "secs")
+
+  if(diff < 60) {
+    ret <- paste0(round(diff), "s")
+  } else if(diff < 3600) {
+    ret <- paste0(round(diff / 60), "m")
+  } else if(diff < 86400) {
+    ret <- paste0(round(diff / 3600), "h")
+  } else {
+    ret <- paste0(round(diff / 86400), "d")
+  }
+  ret <- sprintf(format, ret)
+  ret
+}
+
+
+.recursive_dep_print <- function(file, file_df, edges, invalidated) {
+
+  script <- file_df[file_df$file == file
+                    & file_df$type == "output", ][["script"]]
+
+  mark <- .validation_mark(file, invalidated[[file]])
+  mtime <- file.info(file)$mtime
+  relmtime <- .rel_time(mtime, Sys.time())
+
+  cli_text("File: {mark} {.file {file}} {.emph {relmtime}}")
+  for(s in script) {
+    cli_text("Produced by script: {.file {s}}")
+  }
+
+  deps <- edges[edges$to == file, ][["from"]]
+  for(dep in deps) {
+    .d <- cli_div(theme = list(div = list("margin-left" = 2)))
+    .recursive_dep_print(dep, file_df, edges, invalidated)
+    cli_end(.d)
+  }
+
+}
+
+#' Show the dependencies of a file
+#'
+#' Show the dependencies of a file, including which scripts produce it.
+#' 
+#' This function recursively shows the dependencies of a file, including
+#' which scripts produce it and which files it depends on. It also
+#' indicates whether the file is invalidated due to missing prerequisites
+#' or newer scripts.
+#'
+#' The list includes small icons for each file, indicating whether the file
+#' exists (green check mark), is missing (red cross), or is invalidated
+#' (yellow warning sign). Also, for each file, the relative time since it
+#' was last modified is shown.
+#' @param file The file name to show dependencies for.
+#' @export
+daft_dependencies <- function(file) {
+
+  file_df <- daft_files()
+  mtime <- file.info(file_df$file)$mtime
+
+  if(!file %in% file_df$file) {
+    .alert_undeclared(file)
+    return(invisible(NULL))
+  }
+
+  .file_header(file, prefix = "File")
+
+  edges <- files_to_edges(file_df)
+  invalidated <- check_invalidated(file_df)
+
+  .recursive_dep_print(file, file_df, edges, invalidated)
 }

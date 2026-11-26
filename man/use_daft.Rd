@@ -9,7 +9,7 @@ use_daft(
   format = "{number}_{name}",
   number_format = "\%02d",
   start_with = 1,
-  scheme = c("daft", "mdaft", "custom"),
+  scheme = c("daft", "mdaft", "dat", "custom"),
   names = NULL
 )
 }
@@ -27,10 +27,11 @@ subdirectory names like "01_data", "02_analysis", etc.}
 \item{start_with}{An integer specifying the starting number for the
 subdirectory names. The default is 1.}
 
-\item{scheme}{"daft", "mdaft", or "custom". If "custom", you need to
+\item{scheme}{"daft", "mdaft", "dat" or "custom". If "custom", you need to
 provide a vector of names for the subdirectories with the \code{names}
 argument. The default is "daft" (\code{data}, \code{analysis}, \code{figures},
-and \code{text}); "mdaft" adds a \code{meta} subdirectory.}
+and \code{text}); "mdaft" adds a \code{meta} subdirectory; \code{dat} is a
+shortened version with only \code{data}, \code{analysis}, and \code{text}.}
 }
 \value{
 NULL. The function creates the specified subdirectories in the specified directory.
