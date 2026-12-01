@@ -105,9 +105,14 @@ test_that("input and output indexes associate files with the correct scripts", {
     file = c("figure.pdf", "clean.csv"), description = c("Summary plot", "Clean measurements"),
     script = c("analysis/nested/plot.R", "analysis/prepare.R")
   ))
-  expect_equal(daft_files(), dplyr::bind_rows(
+
+  df <- daft_files()
+  expect_equal(df[,1:4], dplyr::bind_rows(
     dplyr::mutate(inputs, type = "input"), dplyr::mutate(outputs, type = "output")
   ))
+
+  expect_all_true(c("file_exists", "file_mtime", "script_exists", "script_mtime") %in%
+                  names(df))
 })
 
 test_that("indexing forwards directory, pattern and recursion arguments", {
@@ -130,7 +135,7 @@ test_that("indexes retain their schema when no files are declared", {
       result <- fun()
       expect_equal(result, tibble::tibble(file = character(), description = character(), script = character()))
     }
-    expect_equal(daft_files(), tibble::tibble(
+    expect_equal(daft_files()[,1:4], tibble::tibble(
       file = character(), description = character(), script = character(), type = character()
     ))
   }

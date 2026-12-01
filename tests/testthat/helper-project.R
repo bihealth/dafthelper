@@ -3,7 +3,9 @@ local_project <- function(.local_envir = parent.frame()) {
   path <- withr::local_tempdir(.local_envir = .local_envir)
   withr::local_dir(path, .local_envir = .local_envir)
   withr::local_options(
-    list(cli.num_colors = 0, cli.unicode = FALSE, width = 120),
+    list(cli.num_colors = 0,
+         cli.hyperlink = FALSE,
+         cli.unicode = FALSE, width = 120),
     .local_envir = .local_envir
   )
   invisible(path)

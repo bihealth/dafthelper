@@ -3,9 +3,10 @@ test_that("use_daft creates the default structure and returns invisibly", {
 
   text <- console_text(result <- withVisible(use_daft()))
 
-  expected <- c("01_data", "02_analysis", "03_figures", "04_text")
-  expect_identical(list.files(), expected)
-  expect_true(all(dir.exists(expected)))
+  expected <- c("README.md",
+                "01_data", "02_analysis", "03_figures", "04_text")
+  expect_setequal(list.files(), expected)
+  expect_true(all(dir.exists(expected[-1])))
   expect_null(result$value)
   expect_false(result$visible)
   expect_match(text, "Created subdirectory:", fixed = TRUE)
@@ -15,11 +16,13 @@ test_that("use_daft creates missing parent directories at the requested destinat
   local_project()
 
   text <- console_text(use_daft(dir = "projects/new analysis"))
+  expected <- c("README.md",
+                "01_data", "02_analysis", "03_figures", "04_text")
 
-  expected <- c("01_data", "02_analysis", "03_figures", "04_text")
-  expect_identical(list.files("projects/new analysis"), expected)
-  expect_true(all(dir.exists(file.path("projects/new analysis", expected))))
-  expect_identical(list.files(), "projects")
+  expect_setequal(list.files(), "projects")
+  expect_setequal(list.files("projects/new analysis"), expected)
+  expect_true(all(dir.exists(file.path("projects/new analysis",
+                                       expected[-1]))))
   expect_match(text, "Created directory:", fixed = TRUE)
 })
 
@@ -31,14 +34,17 @@ test_that("use_daft respects custom names, templates and numbering", {
     format = "{name}-{number}", number_format = "%03d"
   ))
 
-  expected <- c("raw data-001", "results-002")
-  expect_identical(list.files(), expected)
-  expect_true(all(dir.exists(expected)))
+  expected <- c("README.md", "raw data-001", "results-002")
+  expect_setequal(list.files(), expected)
+  expect_true(all(dir.exists(expected[-1])))
 
-  console_text(use_daft(dir = "unnumbered", names = c("source", "reports"),
+  console_text(use_daft(dir = "unnumbered",
+                        names = c("source", "reports"),
                         format = "{name}"))
-  expect_identical(list.files("unnumbered"), c("reports", "source"))
-  expect_true(all(dir.exists(file.path("unnumbered", c("reports", "source")))))
+  expect_setequal(list.files("unnumbered"),
+                  c("README.md", "reports", "source"))
+  expect_true(all(dir.exists(file.path("unnumbered",
+                                       c("reports", "source")))))
 })
 
 test_that("use_daft preserves existing contents and creates only missing directories", {
@@ -63,13 +69,10 @@ test_that("use_daft preserves existing contents and creates only missing directo
   expect_false(grepl("Created", text, fixed = TRUE))
 })
 
-test_that("use_daft accepts an empty set of directory names", {
+test_that("use_daft throws an error for an empty set of directory names", {
   local_project()
 
-  expect_identical(console_text(use_daft(names = character())), "")
-  expect_length(list.files(all.files = TRUE, no.. = TRUE), 0L)
+  expect_error(use_daft(names = character()),
+               "For custom scheme, you must provide")
 
-  console_text(use_daft(dir = "empty project", names = character()))
-  expect_true(dir.exists("empty project"))
-  expect_length(list.files("empty project", all.files = TRUE, no.. = TRUE), 0L)
 })
