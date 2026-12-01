@@ -48,7 +48,7 @@ kahn <- function(edges) {
   if(tail < n) {
     blocked <- nodes[indegree > 0L]
     cli_warn(
-      "Dependency cycle detected. Blocked nodes: {paste(blocked, collapse = ', ')}"
+      "Dependency cycle detected. Affected files: {paste(blocked, collapse = ', ')}"
     )
   }
 
@@ -61,7 +61,7 @@ kahn <- function(edges) {
   ret
 }
 
-#' @importFrom dplyr mutate select
+#' @importFrom dplyr mutate select distinct
 files_to_edges <- function(file_df) {
   inputs  <- file_df[file_df$type == "input", ]
   outputs <- file_df[file_df$type == "output", ]
@@ -73,7 +73,8 @@ files_to_edges <- function(file_df) {
     mutate(to = file) |>
     select(script, to)
   edges <- merge(from, to, by = "script") |>
-    select(from, to)
+    select(from, to) |>
+    distinct()
   edges
 }
 
@@ -97,22 +98,33 @@ files_to_edges <- function(file_df) {
   .inv <- list()
   for(dep in deps[[node]]) {
     # missing or younger
-    if(is.na(files_mtimes[[dep]]) ||
-       files_mtimes[[dep]] > files_mtimes[[node]]) {
+    if(is.na(files_mtimes[[dep]])) {
+      .inv <- c(.inv, list(list(reason = "prerequisite missing",
+                           prerequisite = dep)))
+    } else if(files_mtimes[[dep]] > files_mtimes[[node]]) {
       .inv <- c(.inv, list(list(reason = "prerequisite younger",
                            prerequisite = dep)))
-    }
-
-    # also, if the dependency is already invalidated
-    if(dep %in% names(invalidated)) {
+    } else if(dep %in% names(invalidated)) {
+      # also, if the dependency is already invalidated
       .inv <- c(.inv, list(list(reason = "prerequisite invalidated",
                            prerequisite = dep)))
     }
   }
+
+  if(length(.inv) == 0L) {
+    return(NULL)
+  }
+
   .inv
 }
 
 .check_script <- function(node, produced_by, script_mtimes, files_mtimes) {
+
+  # file can be missing
+  if(is.na(files_mtimes[[node]])) {
+    return(NULL)
+  }
+
   script <- produced_by[[node]]
   # scripts never are missing
 
@@ -120,6 +132,24 @@ files_to_edges <- function(file_df) {
     return(list(list(
       reason = "script younger",
       script = script
+    )))
+  }
+  return(NULL)
+}
+
+# check whether there are multiple scripts that declare a file as output
+#' @importFrom dplyr filter select distinct pull
+.check_duplicated_script_producers <- function(file, file_df) {
+  # check that combinations 
+  scripts <- file_df |>
+    filter(file == !!file, type == "output") |>
+    select(script) |>
+    distinct() |>
+    pull(script)
+  if(length(scripts) > 1L) {
+    return(list(list(
+      reason = "multiple scripts produce this file",
+      scripts = scripts
     )))
   }
   return(NULL)
@@ -136,11 +166,6 @@ check_invalidated <- function(file_df) {
 
   inputs  <- file_df[file_df$type == "input", ]
   outputs <- file_df[file_df$type == "output", ]
-
-  if(any(duplicated(outputs$file))) {
-      ret$error <- "Duplicate output files detected.\nEach output file should be produced by only one script."
-      return(ret)
-  }
 
   files <- unique(c(inputs$file, outputs$file))
   files_mtimes <- lapply(set_names(files), \(f) {
@@ -168,9 +193,17 @@ check_invalidated <- function(file_df) {
   deps  <- .get_deps(edges)
 
   tmp <- kahn(edges) 
-  if(!is.null(tmp$error)) { return(tmp) }
+
+  # the error from kahn() is only the cyclic dependency error
+  #if(!is.null(tmp$error)) { return(tmp) }
 
   queue <- tmp$order
+  blocked <- tmp$blocked
+
+  # we need to add dependency checking for outputs that are produced by
+  # scripts without inputs and which are not prerequisites for any other
+  # outputs, as they are not in the queue (alternative: build the graph.
+  queue <- c(queue, setdiff(files, queue))
 
   invalidated <- list()
 
@@ -178,14 +211,13 @@ check_invalidated <- function(file_df) {
     node <- queue[i]
 
     .inv <- list()
+
+    # if the file is produced by multiple scripts, 
+    # we also don't need to check further
+    .inv$multiple_scripts <- .check_duplicated_script_producers(node, file_df)
+
     # if the file is missing, it is automatically invalidated
     .inv$missing <- .check_missing(node, files_mtimes)
-
-    #if the file is missing, we don't need more reasons
-    if(length(.inv) > 0L) {
-      invalidated[[node]] <- .inv
-      next
-    }
 
     # are any prerequisites of this node younger than the node itself? 
     # If so, we mark it as invalidated.
@@ -197,6 +229,13 @@ check_invalidated <- function(file_df) {
     # younger than the node, we mark it as invalidated.
     if(node %in% names(produced_by)) {
       .inv$script <- .check_script(node, produced_by, script_mtimes, files_mtimes)
+    }
+
+    if(node %in% blocked) {
+      .inv$blocked <- list(list(
+        reason = "dependency cycle detected",
+        blocked = blocked
+      ))
     }
 
     if(length(.inv) > 0L) {

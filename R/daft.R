@@ -178,7 +178,15 @@ daft_input_files <- function(dir=".", pattern="\\.R$", recursive=TRUE) {
 daft_files <- function(dir=".", pattern="\\.R$", recursive=TRUE) {
   headers <- .get_all_yaml_headers(dir, pattern, recursive)
   if(length(headers) == 0L) {
-    return(tibble(file=character(0), description=character(0), script=character(0)))
+    return(tibble(file=character(0),
+                  description=character(0),
+                  script=character(0),
+                  type=character(0),
+                  file_exists=logical(0),
+                  file_mtime=as.POSIXct(character(0)),
+                  script_exists=logical(0),
+                  script_mtime=as.POSIXct(character(0))
+                  ))
   }
 
   inputs <- imap_dfr(headers, \(header, script) {
@@ -250,10 +258,11 @@ daft_show <- function(file) {
 #' @importFrom cli cli_text cli_alert_warning
 #' @export
 daft_find <- function(pattern) {
-  df <- daft_files() |>
+  files_df <- daft_files()
+  df <- files_df |>
     filter(grepl(pattern, file))
   for(f in unique(df$file)) {
-    .show_one_file(f, df)
+    .show_one_file(f, files_df)
   }
   return(invisible(df))
 }

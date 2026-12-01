@@ -214,11 +214,12 @@ daft_new_script <- function(file,
 #'        Evaluated by `glue`. The default is `"{number}_{name}"`.
 #' @param dir The directory in which to create the subdirectories. Defaults
 #'        to the current working directory.
-#' @param scheme "daft", "mdaft", "dat" or "custom". If "custom", you need to
-#'        provide a vector of names for the subdirectories with the `names`
-#'        argument. The default is "daft" (`data`, `analysis`, `figures`,
+#' @param scheme "daft", "mdaft", or "dat". 
+#'        The default is "daft" (`data`, `analysis`, `figures`,
 #'        and `text`); "mdaft" adds a `meta` subdirectory; `dat` is a
-#'        shortened version with only `data`, `analysis`, and `text`.
+#'        shortened version with only `data`, `analysis`, and `text`. If
+#'        `names` parameter is provided, it will override the scheme and create subdirectories
+#'        with the specified names.
 #' @param number_format A string specifying the format of the subdirectory.
 #'       Evaluated by `sprintf`. The default is "%02d", which will create
 #'       subdirectory names like "01_data", "02_analysis", etc.
@@ -227,11 +228,12 @@ daft_new_script <- function(file,
 #' @return NULL. The function creates the specified subdirectories in the specified directory.
 #' @export
 #' @importFrom glue glue
+#' @importFrom cli cli_alert_success cli_alert_warning cli_abort
 use_daft <- function(dir = ".",
                      format = "{number}_{name}",
                      number_format = "%02d",
                      start_with = 1,
-                     scheme = c("daft", "mdaft", "dat", "custom"),
+                     scheme = c("daft", "mdaft", "dat"),
                      names = NULL
                      ) {
   if(!dir.exists(dir)) {
@@ -240,6 +242,10 @@ use_daft <- function(dir = ".",
   }
 
   scheme <- match.arg(scheme)
+  if(!is.null(names)) {
+    scheme <- "custom"
+  }
+
   if(scheme == "daft") {
     names <- c("data", "analysis", "figures", "text")
   } else if(scheme == "mdaft") {
@@ -247,11 +253,12 @@ use_daft <- function(dir = ".",
   } else if(scheme == "dat") {
     names <- c("data", "analysis", "text")
   } else if(scheme == "custom") {
-    if(is.null(names)) {
-      stop("For scheme = 'custom', you must provide a vector of names for the subdirectories.")
+    # check that names is a character vector with at least one element
+    if(!is.character(names) || length(names) < 1) {
+      cli_abort("For custom scheme, you must provide a character vector of names for the subdirectories.")
     }
   } else {
-    cli_abort("Invalid scheme: {.val {scheme}}. Must be one of 'daft', 'mdaft', or 'custom'.")
+    cli_abort("Invalid scheme: {.val {scheme}}. Must be one of 'daft' or 'mdaft'.")
   }
 
   for(i in seq_along(names)) {
