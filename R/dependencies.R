@@ -96,12 +96,14 @@ files_to_edges <- function(file_df) {
 
 .check_deps <- function(node, deps, files_mtimes, invalidated) {
   .inv <- list()
+
   for(dep in deps[[node]]) {
     # missing or younger
     if(is.na(files_mtimes[[dep]])) {
       .inv <- c(.inv, list(list(reason = "prerequisite missing",
                            prerequisite = dep)))
-    } else if(files_mtimes[[dep]] > files_mtimes[[node]]) {
+    } else if(!is.na(files_mtimes[[node]]) &&
+              files_mtimes[[dep]] > files_mtimes[[node]]) {
       .inv <- c(.inv, list(list(reason = "prerequisite younger",
                            prerequisite = dep)))
     } else if(dep %in% names(invalidated)) {
