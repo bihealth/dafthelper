@@ -76,3 +76,32 @@ test_that("use_daft throws an error for an empty set of directory names", {
                "For custom scheme, you must provide")
 
 })
+
+test_that("alternative schemes respect the starting number", {
+  local_project()
+  console_text(use_daft(dir = "meta", scheme = "mdaft", start_with = 0))
+  expected <- c("00_meta", "01_data", "02_analysis", "03_figures", "04_text")
+  expect_setequal(list.files("meta"), c(expected, "README.md"))
+  expect_true(all(dir.exists(file.path("meta", expected))))
+
+  console_text(use_daft(dir = "short", scheme = "dat", start_with = 5))
+  expected <- c("05_data", "06_analysis", "07_text")
+  expect_setequal(list.files("short"), c(expected, "README.md"))
+  expect_true(all(dir.exists(file.path("short", expected))))
+})
+
+test_that("custom names override a specified scheme", {
+  local_project()
+  console_text(use_daft(scheme = "mdaft", names = "results", start_with = 3))
+  expect_setequal(list.files(), c("03_results", "README.md"))
+  expect_true(dir.exists("03_results"))
+})
+
+test_that("project creation preserves an existing README byte for byte", {
+  local_project()
+  original <- charToRaw("# My project\n\nCustom documentation.\n")
+  writeBin(original, "README.md")
+  text <- console_text(use_daft())
+  expect_match(text, "README.md file already exists, not overwriting.", fixed = TRUE)
+  expect_identical(readBin("README.md", "raw", n = file.info("README.md")$size), original)
+})

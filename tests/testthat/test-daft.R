@@ -140,3 +140,35 @@ test_that("indexes retain their schema when no files are declared", {
     ))
   }
 })
+
+test_that("indexes report actual file existence and timestamps", {
+  local_project()
+  write_header("script.R", list(inputs = list("present.csv"), outputs = list("absent.csv")))
+  writeLines("data", "present.csv")
+  epoch <- as.POSIXct("2000-01-01", tz = "UTC")
+  expect_true(Sys.setFileTime("script.R", epoch))
+  expect_true(Sys.setFileTime("present.csv", epoch + 10))
+
+  df <- daft_files()
+  expect_identical(df$file, c("present.csv", "absent.csv"))
+  expect_identical(df$file_exists, c(TRUE, FALSE))
+  expect_identical(df$script_exists, c(TRUE, TRUE))
+  expect_equal(df$file_mtime[1], file.info("present.csv")$mtime)
+  expect_true(is.na(df$file_mtime[2]))
+  expect_equal(df$script_mtime, rep(file.info("script.R")$mtime, 2))
+})
+
+test_that("empty indexes retain typed filesystem metadata with or without headers", {
+  local_project()
+  for (metadata_header in c(FALSE, TRUE)) {
+    if (metadata_header) write_header("metadata.R", list(description = "No files"))
+    df <- daft_files()
+    expect_named(df, c("file", "description", "script", "type", "file_exists", "file_mtime",
+                       "script_exists", "script_mtime"))
+    expect_equal(nrow(df), 0L)
+    expect_identical(df$file_exists, logical())
+    expect_identical(df$script_exists, logical())
+    expect_s3_class(df$file_mtime, "POSIXct")
+    expect_s3_class(df$script_mtime, "POSIXct")
+  }
+})

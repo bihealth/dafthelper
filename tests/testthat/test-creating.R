@@ -104,3 +104,27 @@ test_that("long descriptions wrap without losing their text", {
   expect_true(all(nchar(lines) <= 60L))
   expect_identical(paste(lines, collapse = " "), description)
 })
+
+test_that("script creation rejects nonexistent directories without creating a file", {
+  local_project()
+  expect_error(daft_new_script("missing/script.R"), "Directory does not exist", fixed = TRUE)
+  expect_false(dir.exists("missing"))
+})
+
+test_that("script creation normalizes shorthand files and missing descriptions", {
+  local_project()
+  console_text(daft_new_script("script.R", inputs = c("first.csv", "second.csv"),
+                               outputs = list(list(file = "result.csv"))))
+  header <- daft_get_header("script.R")
+  expect_identical(vapply(header$inputs, `[[`, "", "file"), c("first.csv", "second.csv"))
+  expect_identical(vapply(header$inputs, `[[`, "", "description"), rep("no description", 2))
+  expect_identical(header$outputs[[1]]$description, "no description")
+  expect_identical(header$outputs[[1]]$file, "result.csv")
+})
+
+test_that("a missing file field is rejected before the script is written", {
+  local_project()
+  expect_error(daft_new_script("invalid.R", inputs = list(list(description = "No filename"))),
+               "File declaration is missing 'file' field", fixed = TRUE)
+  expect_false(file.exists("invalid.R"))
+})
